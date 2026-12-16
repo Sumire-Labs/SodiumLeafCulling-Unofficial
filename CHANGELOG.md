@@ -14,6 +14,13 @@ Dates use UTC.
   NeoForge, where it has no effect.
 - Document how Leaf Culling and MoreCulling interact in the README.
 
+### Performance
+
+- Cache the excluded-leaf check per block and reuse the Solid-mode result for
+  every quad of the same block, cutting leaf culling time during chunk meshing
+  by roughly 60% in profiling.
+- Skip the distance culling scan when nothing has changed since the last frame.
+
 ## [4.3.1] - 2026-11-21
 
 ### Changed

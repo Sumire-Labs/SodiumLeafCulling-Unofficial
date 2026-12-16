@@ -1,5 +1,9 @@
 package com.sumirelabs.sodiumleafculling;
 
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -11,6 +15,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 *///?}
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.AirBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 //? if >=1.19.3 {
@@ -22,16 +27,41 @@ import net.minecraft.core.registries.BuiltInRegistries;
 public final class LeafCulling {
     private static final Direction[] VALUES = Direction.values();
     public static final DistanceLeafCulling DISTANCE = new DistanceLeafCulling();
-    private static final ThreadLocal<LeafOcclusionCache> OCCLUSION = ThreadLocal.withInitial(LeafOcclusionCache::new);
+    private static final ThreadLocal<LeafOcclusionCache> WORKER = ThreadLocal.withInitial(LeafOcclusionCache::new);
+    private static volatile Exclusions exclusions = new Exclusions(Collections.emptySet());
+
+    /** Resolved exclusion decisions for one excluded_leaf_blocks set; replaced when the set changes. */
+    private static final class Exclusions {
+        final Set<String> ids;
+        final Map<Block, Boolean> cullable = new ConcurrentHashMap<>();
+
+        Exclusions(Set<String> ids) {
+            this.ids = ids;
+        }
+    }
 
     private LeafCulling() { }
 
+    /** Start of a terrain mesh build on this worker thread. */
+    public static void beginBuild(int sectionX, int sectionY, int sectionZ) {
+        LeafOcclusionCache worker = WORKER.get();
+        worker.begin();
+        worker.distance = DISTANCE.beginBuild(sectionX, sectionY, sectionZ);
+    }
+
+    /** End of a terrain mesh build on this worker thread. */
+    public static void endBuild(boolean success) {
+        WORKER.get().end();
+        DISTANCE.endBuild(success);
+    }
+
+    /** Occlusion memoization only, without a distance build (used by the integration smoke test). */
     public static void beginOcclusionBuild() {
-        OCCLUSION.get().begin();
+        WORKER.get().begin();
     }
 
     public static void endOcclusionBuild() {
-        OCCLUSION.get().end();
+        WORKER.get().end();
     }
 
     public static Component translatable(String key) {
@@ -52,11 +82,20 @@ public final class LeafCulling {
 
     /** Opted-out models must neither be changed nor serve as opaque leaf occluders. */
     public static boolean isCullableLeaf(BlockState state) {
-        if (!(state.getBlock() instanceof LeavesBlock)) return false;
-        java.util.Set<String> excluded = settings().getExcludedLeafBlocks();
-        if (excluded.isEmpty()) return true;
-        Object id = /*? if >=1.19.3 {*/BuiltInRegistries/*?} else {*//*Registry*//*?}*/.BLOCK.getKey(state.getBlock());
-        return id == null || !excluded.contains(id.toString());
+        Block block = state.getBlock();
+        if (!(block instanceof LeavesBlock)) return false;
+        Set<String> ids = settings().getExcludedLeafBlocks();
+        if (ids.isEmpty()) return true;
+        // Resolving a block's ID builds a string; do it once per block for each exclusion set.
+        Exclusions current = exclusions;
+        if (current.ids != ids) exclusions = current = new Exclusions(ids);
+        Boolean cullable = current.cullable.get(block);
+        if (cullable == null) {
+            Object id = /*? if >=1.19.3 {*/BuiltInRegistries/*?} else {*//*Registry*//*?}*/.BLOCK.getKey(block);
+            cullable = id == null || !ids.contains(id.toString());
+            current.cullable.put(block, cullable);
+        }
+        return cullable;
     }
 
     public static boolean shouldCullAdjacentBlockFace(BlockGetter view, BlockPos pos, BlockState state,
@@ -64,7 +103,7 @@ public final class LeafCulling {
         // This optional optimization only uses work the leaf renderer already did.
         // A missing entry leaves the original face intact, rather than scanning again.
         return sectionInterior(leafX) && sectionInterior(leafY) && sectionInterior(leafZ) &&
-                OCCLUSION.get().knownSolidLeaf(view, leafX, leafY, leafZ) &&
+                WORKER.get().knownSolidLeaf(view, leafX, leafY, leafZ) &&
                 state.isSolidRender(/*? if <1.21.2 {*//*view, pos*//*?}*/);
     }
 
@@ -79,7 +118,57 @@ public final class LeafCulling {
     }
 
     public static boolean isDistant(BlockPos pos) {
-        return DISTANCE.isDistant(pos.getX(), pos.getY(), pos.getZ());
+        DistanceLeafCulling.Build build = WORKER.get().distance;
+        return build != null && build.isDistant(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Whether a cullable leaf's face toward {@code facing} is hidden. The caller must have
+     * checked {@link #isCullableLeaf} for the leaf itself. {@code otherPos} and
+     * {@code otherState} describe the neighbor; pass null to look them up only if needed.
+     */
+    public static boolean shouldHideLeafFace(BlockGetter view, BlockPos pos, Direction facing,
+                                             BlockPos otherPos, BlockState otherState) {
+        LeafOcclusionCache worker = WORKER.get();
+        DistanceLeafCulling.Build build = worker.distance;
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        if (build != null && build.isDistant(x, y, z)) {
+            if (otherPos == null) otherPos = worker.neighbor.set(pos).move(facing);
+            if (otherState == null) otherState = view.getBlockState(otherPos);
+            if (!isCullableLeaf(otherState)) return false;
+            if (build.canCullAdjacentToDistant(x, y, z, otherPos.getX(), otherPos.getY(), otherPos.getZ()))
+                return true;
+            // A neighbor made opaque by the ordinary mode is safe regardless of its distance mesh.
+            LeafCullingQuality quality = getQuality();
+            return quality.isSolid() && surrounded(worker, view, otherPos, quality);
+        }
+        LeafCullingQuality quality = getQuality();
+        if (quality == LeafCullingQuality.HOLLOW) return shouldCullSide(view, pos, facing, 2);
+        if (!quality.isSolid()) return false;
+        if (otherPos == null) otherPos = worker.neighbor.set(pos).move(facing);
+        if (otherState == null) otherState = view.getBlockState(otherPos);
+        return isCullableLeaf(otherState) && surrounded(worker, view, otherPos, quality);
+    }
+
+    /** Whether a block is meshed in the solid layer. Repeated questions about one block reuse the answer. */
+    public static boolean shouldRenderSolid(BlockGetter view, BlockPos pos, BlockState state) {
+        if (state == null || !(state.getBlock() instanceof LeavesBlock)) return false;
+        LeafOcclusionCache worker = WORKER.get();
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        int known = worker.memoSolid(state, x, y, z);
+        if (known >= 0) return known == 1;
+        boolean solid = false;
+        if (isCullableLeaf(state)) {
+            DistanceLeafCulling.Build build = worker.distance;
+            if (build != null && build.isDistant(x, y, z)) {
+                solid = true;
+            } else {
+                LeafCullingQuality quality = getQuality();
+                solid = quality.isSolid() && surrounded(worker, view, pos, quality);
+            }
+        }
+        worker.rememberSolid(state, x, y, z, solid);
+        return solid;
     }
 
     public static boolean isSectionEmpty(int sectionX, int sectionY, int sectionZ) {
@@ -92,6 +181,7 @@ public final class LeafCulling {
         return section == null || section./*? if >=1.18 {*/hasOnlyAir()/*?} else {*//*isEmpty()*//*?}*/;
     }
 
+    /** Distance-mode face decision for callers outside the mesher's combined path. */
     public static boolean shouldCullDistantSide(BlockGetter view, BlockPos pos, BlockPos otherPos, BlockState otherState) {
         if (!isCullableLeaf(otherState)) return false;
         if (DISTANCE.canCullAdjacent(pos.getX(), pos.getY(), pos.getZ(), otherPos.getX(), otherPos.getY(), otherPos.getZ()))
@@ -107,9 +197,12 @@ public final class LeafCulling {
 
     /** The caller must have verified that pos contains a leaf block in this view. */
     public static boolean surroundedByLeaves(BlockGetter view, BlockPos pos, LeafCullingQuality quality) {
+        return surrounded(WORKER.get(), view, pos, quality);
+    }
+
+    private static boolean surrounded(LeafOcclusionCache worker, BlockGetter view, BlockPos pos, LeafCullingQuality quality) {
         boolean isAggressiveMode = quality == LeafCullingQuality.SOLID_AGGRESSIVE;
-        LeafOcclusionCache cache = OCCLUSION.get();
-        return cache.active ? cache.surrounded(view, pos, isAggressiveMode) :
+        return worker.active ? worker.surrounded(view, pos, isAggressiveMode) :
                 checkSurrounded(view, pos, isAggressiveMode, pos.mutable());
     }
 

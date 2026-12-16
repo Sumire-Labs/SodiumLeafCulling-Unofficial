@@ -3,23 +3,59 @@ package com.sumirelabs.sodiumleafculling;
 import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
 
-/** Memoizes Solid decisions only while one worker owns a terrain snapshot. */
+/**
+ * Per-worker state for one terrain mesh build: memoized Solid decisions, the
+ * distance build, and the last block's render-layer decision. Kept in a single
+ * thread-local so each face or quad decision needs only one lookup.
+ */
 final class LeafOcclusionCache {
     private final byte[] results = new byte[16 * 16 * 16];
     final BlockPos.MutableBlockPos scratch = new BlockPos.MutableBlockPos();
+    /** Neighbor position for callers that do not supply one; never shared with scratch. */
+    final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
     private BlockGetter view;
     private int sectionX, sectionY, sectionZ;
     boolean active;
+    /** The distance decisions of the current build, or null when distance culling is off. */
+    DistanceLeafCulling.Build distance;
+
+    // Render-layer memo: some renderers ask once per quad, but the answer only depends on the block.
+    private boolean memoValid;
+    private BlockState memoState;
+    private int memoX, memoY, memoZ;
+    private boolean memoSolid;
 
     void begin() {
         view = null;
         active = true;
+        memoValid = false;
+        memoState = null;
     }
 
     void end() {
         view = null;
         active = false;
+        distance = null;
+        memoValid = false;
+        memoState = null;
+    }
+
+    /** Returns 1 or 0 for a remembered decision about this block in this build, or -1. */
+    int memoSolid(BlockState state, int x, int y, int z) {
+        if (memoValid && memoState == state && memoX == x && memoY == y && memoZ == z) return memoSolid ? 1 : 0;
+        return -1;
+    }
+
+    void rememberSolid(BlockState state, int x, int y, int z, boolean solid) {
+        if (!active) return;
+        memoValid = true;
+        memoState = state;
+        memoX = x;
+        memoY = y;
+        memoZ = z;
+        memoSolid = solid;
     }
 
     boolean knownSolidLeaf(BlockGetter source, int x, int y, int z) {

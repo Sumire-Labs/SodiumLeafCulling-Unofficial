@@ -76,14 +76,7 @@ public abstract class BlockRendererMixin {
         @Local BlockState state,
         @Local(ordinal = 0) BlockPos.MutableBlockPos pos
     ) {
-        if (!LeafCulling.isCullableLeaf(state))
-            return buffers.get(layer);
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(pos) || (quality.isSolid() && LeafCulling.surroundedByLeaves(slice, pos, quality)))
-            return buffers.get(RenderType.solid());
-
-        return buffers.get(layer);
+        return buffers.get(LeafCulling.shouldRenderSolid(slice, pos, state) ? RenderType.solid() : layer);
     }
     *///?} elif sodium_chunk_layer {
     /*@Redirect(
@@ -95,58 +88,41 @@ public abstract class BlockRendererMixin {
     )
     private ChunkSectionLayer sodiumleafculling$useSolidLayer(BlockState state) {
         ChunkSectionLayer original = ItemBlockRenderTypes.getChunkRenderType(state);
-        if (!LeafCulling.isCullableLeaf(state))
+        if (!(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
             return original;
 
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.getPos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.getSlice(), ctx.getPos(), quality)))
-            return ChunkSectionLayer.SOLID;
-
-        return original;
+        return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state) ? ChunkSectionLayer.SOLID : original;
     }
     *///?} elif sodium_modern_renderer {
     // Sodium 0.8: BlockRenderer extends AbstractBlockRenderContext
     // Use accessor to reach parent class fields (slice, pos)
     @Redirect(method = "renderModel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;forceOpaque(ZLnet/minecraft/world/level/block/state/BlockState;)Z"))
     private boolean inject$forceOpaque(boolean cutoutLeaves, BlockState state) {
-        boolean original = net.minecraft.client.renderer.block.ModelBlockRenderer.forceOpaque(cutoutLeaves, state);
-        if (!original && LeafCulling.isCullableLeaf(state)) {
-            AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
-            LeafCullingQuality quality = LeafCulling.getQuality();
-            if (LeafCulling.isDistant(ctx.getPos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.getSlice(), ctx.getPos(), quality))) {
-                return true;
-            }
-        }
-        return original;
+        if (net.minecraft.client.renderer.block.ModelBlockRenderer.forceOpaque(cutoutLeaves, state)) return true;
+        if (!(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)) return false;
+        AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
+        return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state);
     }
     //?} elif sodium_frapi_chunk_layer {
     /*@ModifyVariable(method = "processQuad", at = @At("STORE"))
     private ChunkSectionLayer sodiumleafculling$useSolidLayer(ChunkSectionLayer layer, MutableQuadViewImpl quad) {
+        // Called once per quad; shouldRenderSolid answers repeated questions about one block from memory.
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
-        if (!LeafCulling.isCullableLeaf(ctx.getState()))
+        BlockState state = ctx.getState();
+        if (state == null || !(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
             return layer;
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.getPos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.getSlice(), ctx.getPos(), quality)))
-            return ChunkSectionLayer.SOLID;
-
-        return layer;
+        return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state) ? ChunkSectionLayer.SOLID : layer;
     }
     *///?} elif sodium_caffeine {
     /*@ModifyVariable(method = "processQuad", at = @At("STORE"))
     private BlendMode inject$processQuad(BlendMode blendMode, MutableQuadViewImpl quad) {
+        // Called once per quad; shouldRenderSolid answers repeated questions about one block from memory.
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
-        if (!LeafCulling.isCullableLeaf(ctx.getState()))
+        BlockState state = ctx.getState();
+        if (state == null || !(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
             return blendMode;
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.getPos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.getSlice(), ctx.getPos(), quality)))
-        {
-            return BlendMode.SOLID;
-        }
-
-        return blendMode;
+        return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state) ? BlendMode.SOLID : blendMode;
     }
     *///?} elif fabric {
     /*@Redirect(
@@ -161,14 +137,7 @@ public abstract class BlockRendererMixin {
         @Local(argsOnly = true) BlockRenderContext ctx
     ) {
         Material original = DefaultMaterials.forBlockState(state);
-        if (!LeafCulling.isCullableLeaf(state))
-            return original;
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.pos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.world(), ctx.pos(), quality)))
-            return DefaultMaterials.SOLID;
-
-        return original;
+        return LeafCulling.shouldRenderSolid(ctx.world(), ctx.pos(), state) ? DefaultMaterials.SOLID : original;
     }
     *///?} elif embeddium {
     /*@Redirect(
@@ -183,14 +152,7 @@ public abstract class BlockRendererMixin {
         @Local(argsOnly = true) BlockRenderContext ctx
     ) {
         Material original = DefaultMaterials.forRenderLayer(renderLayer);
-        if (!LeafCulling.isCullableLeaf(ctx.state()))
-            return original;
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.pos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.localSlice(), ctx.pos(), quality)))
-            return DefaultMaterials.SOLID;
-
-        return original;
+        return LeafCulling.shouldRenderSolid(ctx.localSlice(), ctx.pos(), ctx.state()) ? DefaultMaterials.SOLID : original;
     }
     *///?} elif embeddium_modern {
     /*@Redirect(
@@ -205,14 +167,7 @@ public abstract class BlockRendererMixin {
         @Local(argsOnly = true) BlockRenderContext ctx
     ) {
         Material original = DefaultMaterials.forRenderLayer(renderLayer);
-        if (!LeafCulling.isCullableLeaf(ctx.state()))
-            return original;
-
-        LeafCullingQuality quality = LeafCulling.getQuality();
-        if (LeafCulling.isDistant(ctx.pos()) || (quality.isSolid() && LeafCulling.surroundedByLeaves(ctx.localSlice(), ctx.pos(), quality)))
-            return DefaultMaterials.SOLID;
-
-        return original;
+        return LeafCulling.shouldRenderSolid(ctx.localSlice(), ctx.pos(), ctx.state()) ? DefaultMaterials.SOLID : original;
     }
     *///?}
 }

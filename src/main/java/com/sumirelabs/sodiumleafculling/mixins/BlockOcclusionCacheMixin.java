@@ -42,40 +42,17 @@ public class BlockOcclusionCacheMixin {
 
     @Inject(method = "shouldDrawSide", at = @At("HEAD"), cancellable = true)
     private void inject$shouldDrawSide(Direction facing, CallbackInfoReturnable<Boolean> cir) {
-        if (state != null && !(state.getBlock() instanceof LeavesBlock) && LeafCulling.canCullAdjacentBlocks()) {
-            if (LeafCulling.shouldCullAdjacentBlockFace(level, pos, state,
+        if (state == null) return;
+        if (!(state.getBlock() instanceof LeavesBlock)) {
+            if (LeafCulling.canCullAdjacentBlocks() && LeafCulling.shouldCullAdjacentBlockFace(level, pos, state,
                     pos.getX() + facing.getStepX(), pos.getY() + facing.getStepY(), pos.getZ() + facing.getStepZ())) {
                 cir.setReturnValue(false);
             }
             return;
         }
-        if (state != null && LeafCulling.isCullableLeaf(state)) {
-            if (LeafCulling.isDistant(pos)) {
-                BlockPos otherPos = pos.relative(facing);
-                if (LeafCulling.shouldCullDistantSide(level, pos, otherPos, level.getBlockState(otherPos))) {
-                    cir.setReturnValue(false);
-                }
-                return;
-            }
-            LeafCullingQuality quality = LeafCulling.getQuality();
-            if (quality == LeafCullingQuality.HOLLOW) {
-                boolean skipRendering = LeafCulling.shouldCullSide(level, pos, facing, 2);
-                if (skipRendering) {
-                    cir.setReturnValue(false);
-                    return;
-                }
-            }
-
-            if (quality.isSolid()) {
-                BlockPos otherPos = pos.relative(facing);
-                BlockState otherState = level.getBlockState(otherPos);
-                if (LeafCulling.isCullableLeaf(otherState)) {
-                    if (LeafCulling.surroundedByLeaves(level, otherPos, quality)) {
-                        cir.setReturnValue(false);
-                        return;
-                    }
-                }
-            }
+        // The neighbor is looked up only by the modes that need it.
+        if (LeafCulling.isCullableLeaf(state) && LeafCulling.shouldHideLeafFace(level, pos, facing, null, null)) {
+            cir.setReturnValue(false);
         }
     }
 }
@@ -85,35 +62,17 @@ public class BlockOcclusionCacheMixin {
 
     @Inject(method = "shouldDrawSide", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;skipRendering(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;)Z"), locals = LocalCapture.CAPTURE_FAILHARD, cancellable = true)
     private void inject$shouldDrawSide(BlockState selfState, BlockGetter view, BlockPos selfPos, Direction facing, CallbackInfoReturnable<Boolean> cir, BlockPos.MutableBlockPos otherPos, BlockState otherState) {
-         if (!(selfState.getBlock() instanceof LeavesBlock) && LeafCulling.isCullableLeaf(otherState) &&
-                 LeafCulling.canCullAdjacentBlocks() &&
-                 LeafCulling.shouldCullAdjacentBlockFace(view, selfPos, selfState,
-                         otherPos.getX(), otherPos.getY(), otherPos.getZ())) {
-             cir.setReturnValue(false);
+         if (!(selfState.getBlock() instanceof LeavesBlock)) {
+             if (LeafCulling.isCullableLeaf(otherState) && LeafCulling.canCullAdjacentBlocks() &&
+                     LeafCulling.shouldCullAdjacentBlockFace(view, selfPos, selfState,
+                             otherPos.getX(), otherPos.getY(), otherPos.getZ())) {
+                 cir.setReturnValue(false);
+             }
              return;
          }
-         if (LeafCulling.isCullableLeaf(selfState)) {
-             if (LeafCulling.isDistant(selfPos)) {
-                 if (LeafCulling.shouldCullDistantSide(view, selfPos, otherPos, otherState)) {
-                     cir.setReturnValue(false);
-                 }
-                 return;
-             }
-             LeafCullingQuality quality = LeafCulling.getQuality();
-             if (quality == LeafCullingQuality.HOLLOW) {
-                 boolean skipRendering = LeafCulling.shouldCullSide(view, selfPos, facing, 2);
-                 if (skipRendering) {
-                     cir.setReturnValue(false);
-                     return;
-                 }
-             }
-
-             if (LeafCulling.isCullableLeaf(otherState) && quality.isSolid()) {
-                 if (LeafCulling.surroundedByLeaves(view, otherPos, quality)) {
-                     cir.setReturnValue(false);
-                     return;
-                 }
-             }
+         if (LeafCulling.isCullableLeaf(selfState) &&
+                 LeafCulling.shouldHideLeafFace(view, selfPos, facing, otherPos, otherState)) {
+             cir.setReturnValue(false);
          }
     }
 }

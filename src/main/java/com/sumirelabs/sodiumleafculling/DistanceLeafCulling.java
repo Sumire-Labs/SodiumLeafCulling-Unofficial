@@ -28,6 +28,10 @@ public final class DistanceLeafCulling {
     private final AtomicLong buildSequence = new AtomicLong();
     private boolean evaluated;
     private long evaluatedAt;
+    // The last full scan found nothing to rebuild; skip the next scan unless an input changed.
+    private boolean idle;
+    private Snapshot scannedSnapshot;
+    private int scannedCameraX, scannedCameraZ, scannedRenderDistance;
 
     public static int clampDistance(int distance) {
         return Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, distance));
@@ -40,22 +44,32 @@ public final class DistanceLeafCulling {
         sections.clear();
         completed.clear();
         evaluated = false;
+        idle = false;
     }
 
     public void beginBuild() {
-        Snapshot current = snapshot;
-        if (current.enabled) {
-            build.set(new Build(current, buildSequence.incrementAndGet()));
-        } else {
-            build.remove();
-        }
+        start();
     }
 
-    /** Record the owning section even when its final leaf has been removed. */
-    public void beginBuild(int sectionX, int sectionY, int sectionZ) {
-        beginBuild();
-        Build current = build.get();
+    private Build start() {
+        Snapshot current = snapshot;
+        if (current.enabled) {
+            Build started = new Build(current, buildSequence.incrementAndGet());
+            build.set(started);
+            return started;
+        }
+        build.remove();
+        return null;
+    }
+
+    /**
+     * Record the owning section even when its final leaf has been removed.
+     * Returns this build's decisions, or null when distance culling is off.
+     */
+    public Build beginBuild(int sectionX, int sectionY, int sectionZ) {
+        Build current = start();
         if (current != null) current.section(sectionX, sectionY, sectionZ);
+        return current;
     }
 
     /** Render-thread notification for sections the renderer can clear without a mesh job. */
@@ -63,6 +77,7 @@ public final class DistanceLeafCulling {
         long key = key(sectionX, sectionY, sectionZ);
         if (sections.containsKey(key)) {
             sections.put(key, new Section(sectionX, sectionY, sectionZ, snapshot, buildSequence.incrementAndGet()));
+            idle = false;
         }
     }
 
@@ -119,12 +134,16 @@ public final class DistanceLeafCulling {
                 // Keep a sequence tombstone for a previously tracked section so a
                 // late older leaf mesh cannot restore its stale classification.
                 // Initial non-leaf meshes do not need tracking.
-                if (previousResult != null || !result.isEmpty()) sections.put(key, result);
+                if (previousResult != null || !result.isEmpty()) {
+                    sections.put(key, result);
+                    idle = false;
+                }
             }
         }
         if (!enabled) {
             sections.clear();
             evaluated = false;
+            idle = false;
             return;
         }
 
@@ -135,6 +154,13 @@ public final class DistanceLeafCulling {
 
         int cameraX = ((int) Math.floor(x)) >> 4;
         int cameraZ = ((int) Math.floor(z)) >> 4;
+        // With no dirty section, no new result, and the same camera snapshot, section and
+        // render distance, a scan would only repeat the previous scan's conclusion.
+        if (idle && current == scannedSnapshot && cameraX == scannedCameraX && cameraZ == scannedCameraZ
+                && renderDistance == scannedRenderDistance) {
+            return;
+        }
+        boolean anyDirty = false;
         Section next = null;
         double nextDistance = Double.POSITIVE_INFINITY;
         Iterator<Section> iterator = sections.values().iterator();
@@ -156,6 +182,7 @@ public final class DistanceLeafCulling {
                     section.built = current;
                 }
             }
+            if (section.dirty) anyDirty = true;
             if (section.dirty && !section.requested) {
                 double distanceSquared = section.distanceSquared(x, y, z);
                 if (next == null || (section.restoresNear && !next.restoresNear) ||
@@ -165,6 +192,12 @@ public final class DistanceLeafCulling {
                 }
             }
         }
+
+        scannedSnapshot = current;
+        scannedCameraX = cameraX;
+        scannedCameraZ = cameraZ;
+        scannedRenderDistance = renderDistance;
+        idle = !anyDirty;
 
         // These requests mark sections dirty; Sodium may defer offscreen sections without starting
         // a worker. Never let those deferred requests reserve a global worker slot. Re-evaluate
@@ -228,7 +261,8 @@ public final class DistanceLeafCulling {
         }
     }
 
-    private static final class Build {
+    /** Distance decisions of one mesh build, owned by the worker thread that runs it. */
+    static final class Build {
         final Snapshot snapshot;
         final long sequence;
         List<Section> sections;
@@ -252,6 +286,15 @@ public final class DistanceLeafCulling {
             int index = (y & 15) << 8 | (z & 15) << 4 | x & 15;
             section.record(index, lastDistant);
             return lastDistant;
+        }
+
+        /**
+         * {@link DistanceLeafCulling#canCullAdjacent} for a block that {@link #isDistant} has just
+         * reported as distant: only the neighbor's distance still needs computing.
+         */
+        boolean canCullAdjacentToDistant(int x, int y, int z, int otherX, int otherY, int otherZ) {
+            return (x >> 4) == (otherX >> 4) && (y >> 4) == (otherY >> 4) && (z >> 4) == (otherZ >> 4)
+                    && snapshot.isDistant(otherX + 0.5, otherY + 0.5, otherZ + 0.5);
         }
 
         Section section(int x, int y, int z) {
