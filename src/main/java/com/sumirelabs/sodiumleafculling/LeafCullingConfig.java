@@ -32,6 +32,9 @@ import java.util.Set;
 public final class LeafCullingConfig implements PerformanceSettingsAccessor {
     private static final Logger LOGGER = Logger.getLogger("seleafculling");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    // Shared with LeafCullingMixinCanceller, which reads the flag before this class loads.
+    static final String FILE_NAME = "seleafculling.json";
+    static final String CANCEL_MORECULLING_LEAVES_KEY = "cancel_moreculling_leaves";
     private final Path file;
     private volatile LeafCullingQuality quality = LeafCullingQuality.SOLID;
     private volatile boolean distanceCulling;
@@ -59,7 +62,7 @@ public final class LeafCullingConfig implements PerformanceSettingsAccessor {
 
     @SuppressWarnings("deprecation") // Older Minecraft versions include Gson before parseReader.
     LeafCullingConfig(Path directory) {
-        this.file = directory.resolve("seleafculling.json");
+        this.file = directory.resolve(FILE_NAME);
         try {
             if (Files.exists(this.file)) {
                 try (Reader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
@@ -88,7 +91,7 @@ public final class LeafCullingConfig implements PerformanceSettingsAccessor {
                     readValue(values, "leaf_culling_distance", Integer.toString(distance))));
         } catch (NumberFormatException ignored) { }
         cullAdjacentBlocks = Boolean.parseBoolean(readValue(values, "cull_adjacent_blocks", "false"));
-        cancelMoreCullingLeaves = Boolean.parseBoolean(readValue(values, "cancel_moreculling_leaves", "false"));
+        cancelMoreCullingLeaves = Boolean.parseBoolean(readValue(values, CANCEL_MORECULLING_LEAVES_KEY, "false"));
         JsonElement exclusions = values.get("excluded_leaf_blocks");
         if (exclusions != null && exclusions.isJsonArray()) {
             Set<String> ids = new LinkedHashSet<>();
@@ -107,7 +110,10 @@ public final class LeafCullingConfig implements PerformanceSettingsAccessor {
         values.addProperty("distance_leaf_culling", distanceCulling);
         values.addProperty("leaf_culling_distance", distance);
         values.addProperty("cull_adjacent_blocks", cullAdjacentBlocks);
-        values.addProperty("cancel_moreculling_leaves", cancelMoreCullingLeaves);
+        // Only Fabric has the mixin canceller, so the key would do nothing elsewhere.
+        //? if fabric {
+        values.addProperty(CANCEL_MORECULLING_LEAVES_KEY, cancelMoreCullingLeaves);
+        //?}
         JsonArray exclusions = new JsonArray();
         for (String id : excludedLeafBlocks) exclusions.add(id);
         values.add("excluded_leaf_blocks", exclusions);

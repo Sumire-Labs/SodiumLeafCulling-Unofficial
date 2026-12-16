@@ -16,6 +16,12 @@ An unofficial fork of [Sodium Leaf Culling](https://github.com/txnimc/SodiumLeaf
   to `"excluded_leaf_blocks": ["minecraft:oak_leaves", "example:custom_leaves"]`.
   Edit the file with the game closed. Excluded leaves retain normal rendering,
   including beyond the distance threshold, and do not hide neighboring faces.
+- **MoreCulling (Fabric):** Both mods can run together. Leaf Culling decides
+  first, and MoreCulling's own leaf culling mode then applies to every face
+  Leaf Culling leaves visible, including leaves in `excluded_leaf_blocks`. To
+  turn MoreCulling's leaf culling off, set its leaf culling mode to Default,
+  or set `"cancel_moreculling_leaves": true` in `config/seleafculling.json`
+  and restart the game.
 - **Cull block faces behind leaves:** An optional Solid mode optimization removes
   faces of opaque blocks covered by leaves already classified as enclosed in
   the same terrain section. It is off by default.

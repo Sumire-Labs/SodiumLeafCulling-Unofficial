@@ -6,6 +6,14 @@ Dates use UTC.
 
 ## [Unreleased]
 
+### Changed
+
+- Log a warning when `cancel_moreculling_leaves` cannot be read from
+  `config/seleafculling.json`, instead of ignoring the setting silently.
+- Stop writing `cancel_moreculling_leaves` to the config file on Forge and
+  NeoForge, where it has no effect.
+- Document how Leaf Culling and MoreCulling interact in the README.
+
 ## [4.3.1] - 2026-11-21
 
 ### Changed
