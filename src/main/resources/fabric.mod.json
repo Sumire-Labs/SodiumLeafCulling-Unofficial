@@ -17,6 +17,9 @@
   "icon": "assets/${namespace}/textures/mod_logo.png",
   "environment": "client",
   "entrypoints": {
+    "sodium:config_api_user": [
+      "com.sumirelabs.${namespace}.LeafCullingSodiumConfig"
+    ],
     "mixinsquared": [
       "com.sumirelabs.${namespace}.LeafCullingMixinCanceller"
     ]

@@ -31,13 +31,24 @@ public final class ConfigRegistrationSmoke implements PreLaunchEntrypoint {
 
     private static void modern() throws Exception {
         String root = "net.caffeinemc.mods.sodium.";
-        Class<?> targetClass = type(root + "client.gui.SodiumConfigBuilder");
-        Object target = allocate(targetClass);
+        // Sodium discovers the page through its public config API entrypoint, not a Mixin.
+        Class<?> entryClass = type("com.sumirelabs.sodiumleafculling.LeafCullingSodiumConfig");
+        check(!present("com.sumirelabs.sodiumleafculling.mixins.SodiumGameOptionPagesMixin"),
+                "no options Mixin is shipped alongside the config API entrypoint");
+        boolean declared = false;
+        for (Object container : FabricLoader.getInstance().getEntrypointContainers("sodium:config_api_user", Object.class)) {
+            net.fabricmc.loader.api.entrypoint.EntrypointContainer<?> entry =
+                    (net.fabricmc.loader.api.entrypoint.EntrypointContainer<?>) container;
+            if (entry.getProvider().getMetadata().getId().equals("seleafculling") &&
+                    entryClass.isInstance(entry.getEntrypoint())) declared = true;
+        }
+        check(declared, "sodium:config_api_user entrypoint is declared");
+        Object target = construct(entryClass);
         Object metadata = type(root + "client.config.ConfigManager$ModMetadata")
                 .getConstructor(String.class, String.class).newInstance("Leaf Culling", "test");
         Object builder = type(root + "client.config.builder.ConfigBuilderImpl")
-                .getConstructor(Function.class, String.class).newInstance((Function<String, Object>) id -> metadata, "smoke");
-        injected(targetClass).invoke(target, builder, callback());
+                .getConstructor(Function.class, String.class).newInstance((Function<String, Object>) id -> metadata, "seleafculling");
+        entryClass.getMethod("registerConfigLate", type(root + "api.config.structure.ConfigBuilder")).invoke(target, builder);
         List<?> registered = (List<?>) field(builder.getClass(), "pendingModConfigBuilders").get(builder);
         check(registered.size() == 1, "Leaf Culling category registered separately");
         check(field(registered.get(0).getClass(), "name").get(registered.get(0)).equals("Leaf Culling"),
@@ -45,7 +56,7 @@ public final class ConfigRegistrationSmoke implements PreLaunchEntrypoint {
         Method buildModOptions = registered.get(0).getClass().getDeclaredMethod("build");
         buildModOptions.setAccessible(true);
         check(buildModOptions.invoke(registered.get(0)) != null, "category metadata passes Sodium validation");
-        Object page = declaredPage(targetClass).invoke(null, builder);
+        Object page = declaredPage(entryClass, "createPage").invoke(null, builder);
         List<?> groups = (List<?>) field(page.getClass(), "groups").get(page);
         List<?> optionsList = (List<?>) call(groups.get(0), "options");
         check(optionsList.size() == 4, "four options registered");
@@ -282,9 +293,9 @@ public final class ConfigRegistrationSmoke implements PreLaunchEntrypoint {
         return methodContaining(target, "inject$leafcullingoption");
     }
 
-    private static Method declaredPage(Class<?> target) {
+    private static Method declaredPage(Class<?> target, String name) {
         for (Method method : target.getDeclaredMethods()) {
-            if (method.getName().contains("sodiumleafculling$createPage") &&
+            if (method.getName().equals(name) &&
                     !method.getName().contains("lambda$")) {
                 method.setAccessible(true);
                 return method;

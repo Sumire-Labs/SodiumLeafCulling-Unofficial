@@ -12,15 +12,10 @@ import com.google.common.collect.ImmutableList;
 import java.util.ArrayList;
 import java.util.List;
 
+// Sodium releases with the public config API register the page through
+// LeafCullingSodiumConfig instead, so this Mixin only exists for older Sodium
+// and Embeddium releases.
 //? if sodium_modern_config {
-import net.caffeinemc.mods.sodium.client.gui.SodiumConfigBuilder;
-import net.caffeinemc.mods.sodium.api.config.StorageEventHandler;
-import net.caffeinemc.mods.sodium.api.config.option.OptionFlag;
-import net.caffeinemc.mods.sodium.api.config.option.OptionImpact;
-import net.caffeinemc.mods.sodium.api.config.structure.ConfigBuilder;
-import net.caffeinemc.mods.sodium.api.config.structure.OptionPageBuilder;
-import net.minecraft.resources.Identifier;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //?} elif embeddium_modern {
 /*import org.embeddedt.embeddium.impl.gui.EmbeddiumVideoOptionsScreen;
 import org.embeddedt.embeddium.api.options.structure.*;
@@ -46,64 +41,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 *///?}
 
-//? if sodium_modern_config {
-@Mixin(value = SodiumConfigBuilder.class, remap = false, priority = 100)
-public class SodiumGameOptionPagesMixin {
-    @Unique
-    private static final StorageEventHandler leafcullingStorage = () -> LeafCullingConfig.get().save();
-
-    @Inject(method = "registerConfigLate", at = @At("RETURN"))
-    private void inject$leafcullingoption(ConfigBuilder builder, CallbackInfo ci) {
-        builder.registerModOptions("seleafculling").setName("Leaf Culling").addPage(sodiumleafculling$createPage(builder));
-    }
-
-    @Unique
-    private static OptionPageBuilder sodiumleafculling$createPage(ConfigBuilder builder) {
-        LeafCullingConfig config = LeafCullingConfig.get();
-        Identifier distanceToggle = Identifier.fromNamespaceAndPath("sodiumleafculling", "performance.distance_leaf_culling");
-        return builder.createOptionPage()
-            .setName(LeafCulling.translatable("sodiumleafculling.options.page"))
-            .addOptionGroup(builder.createOptionGroup()
-                .addOption(builder.createEnumOption(
-                        Identifier.fromNamespaceAndPath("sodiumleafculling", "performance.leaf_culling"), LeafCullingQuality.class)
-                    .setStorageHandler(leafcullingStorage)
-                    .setName(LeafCulling.translatable("sodiumleafculling.options.leaf_culling.name"))
-                    .setTooltip(LeafCulling.translatable("sodiumleafculling.options.leaf_culling.tooltip"))
-                    .setDefaultValue(LeafCullingQuality.SOLID)
-                    .setBinding(config::sodiumleafculling$setQuality, config::sodiumleafculling$getQuality)
-                    .setImpact(OptionImpact.MEDIUM)
-                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD))
-                .addOption(builder.createBooleanOption(distanceToggle)
-                    .setStorageHandler(leafcullingStorage)
-                    .setName(LeafCulling.translatable("sodiumleafculling.options.distance_leaf_culling.name"))
-                    .setTooltip(LeafCulling.translatable("sodiumleafculling.options.distance_leaf_culling.tooltip"))
-                    .setDefaultValue(false)
-                    .setBinding(config::sodiumleafculling$setDistanceCullingEnabled, config::sodiumleafculling$isDistanceCullingEnabled)
-                    .setImpact(OptionImpact.MEDIUM)
-                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD))
-                .addOption(builder.createIntegerOption(
-                        Identifier.fromNamespaceAndPath("sodiumleafculling", "performance.leaf_culling_distance"))
-                    .setStorageHandler(leafcullingStorage)
-                    .setName(LeafCulling.translatable("sodiumleafculling.options.leaf_culling_distance.name"))
-                    .setTooltip(LeafCulling.translatable("sodiumleafculling.options.leaf_culling_distance.tooltip"))
-                    .setDefaultValue(DistanceLeafCulling.DEFAULT_DISTANCE)
-                    .setRange(DistanceLeafCulling.MIN_DISTANCE, DistanceLeafCulling.MAX_DISTANCE, 1)
-                    .setValueFormatter(value -> net.minecraft.network.chat.Component.literal(Integer.toString(value)))
-                    .setEnabledProvider(state -> state.readBooleanOption(distanceToggle), distanceToggle)
-                    .setBinding(config::sodiumleafculling$setDistance, config::sodiumleafculling$getDistance)
-                    .setImpact(OptionImpact.MEDIUM)
-                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD))
-                .addOption(builder.createBooleanOption(
-                        Identifier.fromNamespaceAndPath("sodiumleafculling", "cull_adjacent_blocks"))
-                    .setStorageHandler(leafcullingStorage)
-                    .setName(LeafCulling.translatable("sodiumleafculling.options.cull_adjacent_blocks.name"))
-                    .setTooltip(LeafCulling.translatable("sodiumleafculling.options.cull_adjacent_blocks.tooltip"))
-                    .setDefaultValue(false)
-                    .setBinding(config::setCullAdjacentBlocks, config::cullAdjacentBlocks)
-                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)));
-    }
-}
-//?} else {
+//? if !sodium_modern_config {
 /*@Mixin(value = /^? if embeddium_modern {^//^EmbeddiumVideoOptionsScreen.class^//^?} else {^/SodiumOptionsGUI.class/^?}^/, remap = false, priority = 100)
 public class SodiumGameOptionPagesMixin {
     @Unique

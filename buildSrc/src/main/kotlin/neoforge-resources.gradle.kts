@@ -48,6 +48,11 @@ tasks.named<ProcessResources>("processResources") {
         "java_version" to javaVersion,
         "renderer_context_mixin" to if ("deps.embeddium" !in metadata &&
             (numbers[0] >= 26 || numbers[1] >= 21)) "\"AbstractBlockRenderContextAccessor\"," else "",
+        // Matches the sodium_modern_config constant in stonecutter.gradle.kts:
+        // these Sodium releases find LeafCullingSodiumConfig through its
+        // @ConfigEntryPointForge annotation instead of SodiumGameOptionPagesMixin.
+        "options_mixin" to if ("deps.embeddium" !in metadata && (gameVersion == "1.21.1" || numbers[0] >= 26 ||
+            numbers[1] == 21 && numbers.getOrElse(2) { 0 } >= 11)) "" else "\"SodiumGameOptionPagesMixin\",",
         "icon_line" to if (javaVersion == 25) "iconFile=\"assets/${metadata["mod.namespace"]}/textures/mod_logo.png\"" else "",
     )
     inputs.properties(values)

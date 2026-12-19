@@ -5,11 +5,11 @@
   "compatibilityLevel": "${java}",
   "client": [
     ${renderer_context_mixin}
+    ${options_mixin}
     "BlockOcclusionCacheMixin",
     "BlockRendererMixin",
     "ChunkMeshingTaskMixin",
-    "WorldRendererMixin",
-    "SodiumGameOptionPagesMixin"
+    "WorldRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

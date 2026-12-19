@@ -76,6 +76,12 @@ tasks {
     }
 
     named<ProcessResources>("processResources") {
+        // Matches the sodium_modern_config constant in stonecutter.gradle.kts:
+        // these Sodium releases load LeafCullingSodiumConfig through their
+        // public config API instead of SodiumGameOptionPagesMixin. fabric.mod.json
+        // always declares that entrypoint: older Sodium never reads it, and Loom
+        // parses the unexpanded file, so it has to stay valid JSON.
+        val sodiumConfigApi = sc.current.version == "1.21.1" || sc.current.parsed >= "1.21.11"
         val values = mapOf(
             "id" to sc.properties["mod.fabric_id"],
             "namespace" to sc.properties["mod.namespace"],
@@ -92,6 +98,7 @@ tasks {
             "java" to "JAVA_${requiredJava.majorVersion}",
             "java_version" to requiredJava.majorVersion,
             "renderer_context_mixin" to if (sc.current.parsed >= "1.21") "\"AbstractBlockRenderContextAccessor\"," else "",
+            "options_mixin" to if (sodiumConfigApi) "" else "\"SodiumGameOptionPagesMixin\",",
         )
 
         inputs.properties(values)

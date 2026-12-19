@@ -32,7 +32,9 @@ public final class RendererMixinPlugin implements IMixinConfigPlugin {
 
     static List<String> rendererMixins(boolean embeddium) {
         List<String> mixins = new ArrayList<>(List.of("BlockOcclusionCacheMixin", "BlockRendererMixin",
-                "ChunkMeshingTaskMixin", "WorldRendererMixin", "SodiumGameOptionPagesMixin"));
+                "ChunkMeshingTaskMixin", "WorldRendererMixin"));
+        // Sodium registers its page through LeafCullingSodiumConfig instead.
+        if (embeddium) mixins.add("SodiumGameOptionPagesMixin");
         if (!embeddium) mixins.add("AbstractBlockRenderContextAccessor");
         return mixins;
     }
