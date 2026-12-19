@@ -1,7 +1,6 @@
 pluginManagement {
     repositories {
         mavenCentral()
-        gradlePluginPortal()
         maven("https://maven.fabricmc.net/") { name = "FabricMC" }
         maven("https://maven.neoforged.net/releases/") { name = "NeoForged" }
         maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" }
@@ -10,6 +9,10 @@ pluginManagement {
         maven("https://maven.kikugie.dev/snapshots") { name = "KikuGie Snapshots" }
         maven("https://maven.taumc.org/releases") { name = "TauMC" }
         maven("https://repo.codemc.io/repository/relativitymc/") { name = "RelativityMC" }
+        // Last: the portal redirects anything it does not host to Maven Central,
+        // so earlier lookups for plugins kept in the mod repositories above would
+        // reach Central directly and bypass the CI mirror.
+        gradlePluginPortal()
     }
     plugins {
         id("net.fabricmc.fabric-loom") version "1.20.2"

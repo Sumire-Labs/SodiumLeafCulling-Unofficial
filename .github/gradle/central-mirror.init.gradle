@@ -1,0 +1,42 @@
+// CI only: send Maven Central requests to Google's public mirror of it.
+// Maven Central rate-limits GitHub-hosted runners (HTTP 429) when every
+// matrix job downloads the same dependencies at once. The build workflow
+// installs this file into ~/.gradle/init.d; local builds keep using Central.
+
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org'] as Set
+
+def useMirror = { RepositoryHandler repositories ->
+    // configureEach also covers repositories declared after this hook runs.
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url?.host in centralHosts) {
+            logger.info("Using the Maven Central mirror for repository '${repository.name}' (${repository.url})")
+            repository.url = mirror
+        }
+    }
+}
+
+beforeSettings { settings ->
+    logger.lifecycle("Maven Central requests use ${mirror}")
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.buildscript.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+// A build without plugin repositories (buildSrc) resolves plugins from the
+// Gradle Plugin Portal alone, which redirects everything it does not host
+// to Maven Central. Look in the mirror first, then in the portal as before.
+settingsEvaluated { settings ->
+    def plugins = settings.pluginManagement.repositories
+    if (plugins.isEmpty()) {
+        plugins.maven { url = mirror; name = 'MavenCentralMirror' }
+        plugins.gradlePluginPortal()
+    }
+}
+
+// beforeProject rather than allprojects, which is known to break Stonecutter
+// builds (duplicate test resources).
+gradle.beforeProject { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}
