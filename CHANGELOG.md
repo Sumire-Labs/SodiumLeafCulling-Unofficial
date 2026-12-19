@@ -8,6 +8,8 @@ Dates use UTC.
 
 ### Changed
 
+- Update the build to Gradle 9.9.4, Stonecutter 0.10.1, Fabric Loom 1.20.2,
+  Fabric Loader 0.20.1 and MixinSquared 0.3.9.
 - Log a warning when `cancel_moreculling_leaves` cannot be read from
   `config/seleafculling.json`, instead of ignoring the setting silently.
 - Stop writing `cancel_moreculling_leaves` to the config file on Forge and

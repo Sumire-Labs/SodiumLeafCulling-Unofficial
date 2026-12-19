@@ -32,7 +32,7 @@ open class ForgeSrgMembers : MinecraftJarProcessor<ForgeSrgMembers.Spec> {
 }
 
 plugins {
-    id("org.relativitymc.neo-loom-remap") version "1.18.5"
+    id("org.relativitymc.neo-loom-remap") version "1.19.5"
     `maven-publish`
 }
 

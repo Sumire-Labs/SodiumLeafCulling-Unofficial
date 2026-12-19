@@ -3,7 +3,7 @@ import net.neoforged.moddevgradle.legacyforge.dsl.ObfuscationExtension
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 plugins {
-    id("org.taumc.moddev.legacyforge") version "2.0.147-tau.1"
+    id("org.taumc.moddev.legacyforge") version "2.0.147-tau.2"
     id("neoforge-mutex")
     id("com.gradleup.shadow") version "9.6.1" apply false
     `maven-publish`

@@ -1,5 +1,5 @@
 plugins {
-    id("org.taumc.moddev") version "2.0.147-tau.1"
+    id("org.taumc.moddev") version "2.0.147-tau.2"
     id("neoforge-mutex")
     id("neoforge-resources")
     `maven-publish`

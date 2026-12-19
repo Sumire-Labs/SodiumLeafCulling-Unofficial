@@ -3,14 +3,19 @@ allprojects {
     afterEvaluate {
         if (!name.endsWith('-fabric') || tasks.findByName('runClient') == null) return
 
-        // JavaExec makes Loom request generated Stonecutter sources even for the
-        // active project. Exclude its shared originals by absolute path, retaining
-        // generated sources/resources and their task dependencies.
+        // Stonecutter 0.10 betas could list both the shared originals and the
+        // generated copies for the active project. Exclude the originals only
+        // in that case: since 0.10.1 the active project compiles the shared
+        // sources directly, and excluding them would leave nothing to compile.
         sourceSets.configureEach { sourceSet ->
-            def sharedJava = rootProject.file("src/${sourceSet.name}/java").toPath()
-            def sharedResources = rootProject.file("src/${sourceSet.name}/resources").toPath()
-            sourceSet.java.exclude { element -> element.file.toPath().startsWith(sharedJava) }
-            sourceSet.resources.exclude { element -> element.file.toPath().startsWith(sharedResources) }
+            def generated = layout.buildDirectory.dir("generated/stonecutter/${sourceSet.name}").get().asFile.toPath()
+            [[sourceSet.java, rootProject.file("src/${sourceSet.name}/java").toPath()],
+             [sourceSet.resources, rootProject.file("src/${sourceSet.name}/resources").toPath()]].each { set, shared ->
+                def dirs = set.srcDirs*.toPath()
+                if (dirs.contains(shared) && dirs.any { it.startsWith(generated) }) {
+                    set.exclude { element -> element.file.toPath().startsWith(shared) }
+                }
+            }
         }
 
         def client = tasks.named('runClient')
