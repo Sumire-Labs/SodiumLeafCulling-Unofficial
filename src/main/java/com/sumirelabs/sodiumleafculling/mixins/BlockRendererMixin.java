@@ -88,7 +88,7 @@ public abstract class BlockRendererMixin {
     )
     private ChunkSectionLayer sodiumleafculling$useSolidLayer(BlockState state) {
         ChunkSectionLayer original = ItemBlockRenderTypes.getChunkRenderType(state);
-        if (!(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
+        if (!LeafCulling.isLeaves(state))
             return original;
 
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
@@ -100,7 +100,7 @@ public abstract class BlockRendererMixin {
     @Redirect(method = "renderModel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;forceOpaque(ZLnet/minecraft/world/level/block/state/BlockState;)Z"))
     private boolean inject$forceOpaque(boolean cutoutLeaves, BlockState state) {
         if (net.minecraft.client.renderer.block.ModelBlockRenderer.forceOpaque(cutoutLeaves, state)) return true;
-        if (!(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)) return false;
+        if (!LeafCulling.isLeaves(state)) return false;
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
         return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state);
     }
@@ -110,7 +110,7 @@ public abstract class BlockRendererMixin {
         // Called once per quad; shouldRenderSolid answers repeated questions about one block from memory.
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
         BlockState state = ctx.getState();
-        if (state == null || !(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
+        if (state == null || !LeafCulling.isLeaves(state))
             return layer;
         return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state) ? ChunkSectionLayer.SOLID : layer;
     }
@@ -120,7 +120,7 @@ public abstract class BlockRendererMixin {
         // Called once per quad; shouldRenderSolid answers repeated questions about one block from memory.
         AbstractBlockRenderContextAccessor ctx = (AbstractBlockRenderContextAccessor) this;
         BlockState state = ctx.getState();
-        if (state == null || !(state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock))
+        if (state == null || !LeafCulling.isLeaves(state))
             return blendMode;
         return LeafCulling.shouldRenderSolid(ctx.getSlice(), ctx.getPos(), state) ? BlendMode.SOLID : blendMode;
     }

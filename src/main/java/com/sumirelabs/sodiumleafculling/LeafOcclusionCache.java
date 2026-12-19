@@ -27,11 +27,16 @@ final class LeafOcclusionCache {
     private int memoX, memoY, memoZ;
     private boolean memoSolid;
 
+    // Bushy-model memo: neighboring leaves are usually the same block state.
+    BlockState bushyState;
+    boolean bushy;
+
     void begin() {
         view = null;
         active = true;
         memoValid = false;
         memoState = null;
+        bushyState = null;
     }
 
     void end() {
@@ -40,6 +45,7 @@ final class LeafOcclusionCache {
         distance = null;
         memoValid = false;
         memoState = null;
+        bushyState = null;
     }
 
     /** Returns 1 or 0 for a remembered decision about this block in this build, or -1. */

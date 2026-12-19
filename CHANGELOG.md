@@ -9,6 +9,12 @@ Dates use UTC.
 ### Added
 
 - Support Minecraft 26.4 and 26.4.1 on Fabric and NeoForge with Sodium 0.9.4.
+- Cull modded leaves in the `minecraft:leaves` tag, not only blocks that extend
+  Minecraft's leaf block class.
+- Keep bushy leaves see-through. Leaves whose models have quads outside the
+  block faces, such as bushy leaves from resource packs or Better Foliage, are
+  no longer rendered as solid, and faces behind them are no longer hidden.
+  Both changes follow the original Sodium Leaf Culling 2.0.1.
 
 ### Changed
 

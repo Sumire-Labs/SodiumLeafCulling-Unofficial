@@ -3,7 +3,6 @@ package com.sumirelabs.sodiumleafculling.mixins;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -43,7 +42,7 @@ public class BlockOcclusionCacheMixin {
     @Inject(method = "shouldDrawSide", at = @At("HEAD"), cancellable = true)
     private void inject$shouldDrawSide(Direction facing, CallbackInfoReturnable<Boolean> cir) {
         if (state == null) return;
-        if (!(state.getBlock() instanceof LeavesBlock)) {
+        if (!LeafCulling.isLeaves(state)) {
             if (LeafCulling.canCullAdjacentBlocks() && LeafCulling.shouldCullAdjacentBlockFace(level, pos, state,
                     pos.getX() + facing.getStepX(), pos.getY() + facing.getStepY(), pos.getZ() + facing.getStepZ())) {
                 cir.setReturnValue(false);
@@ -62,7 +61,7 @@ public class BlockOcclusionCacheMixin {
 
     @Inject(method = "shouldDrawSide", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;skipRendering(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;)Z"), locals = LocalCapture.CAPTURE_FAILHARD, cancellable = true)
     private void inject$shouldDrawSide(BlockState selfState, BlockGetter view, BlockPos selfPos, Direction facing, CallbackInfoReturnable<Boolean> cir, BlockPos.MutableBlockPos otherPos, BlockState otherState) {
-         if (!(selfState.getBlock() instanceof LeavesBlock)) {
+         if (!LeafCulling.isLeaves(selfState)) {
              if (LeafCulling.isCullableLeaf(otherState) && LeafCulling.canCullAdjacentBlocks() &&
                      LeafCulling.shouldCullAdjacentBlockFace(view, selfPos, selfState,
                              otherPos.getX(), otherPos.getY(), otherPos.getZ())) {

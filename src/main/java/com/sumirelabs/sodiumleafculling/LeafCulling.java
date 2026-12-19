@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -80,10 +81,18 @@ public final class LeafCulling {
         return LeafCullingConfig.get();
     }
 
+    /**
+     * A leaf block: Minecraft's leaf class, or any block in the leaves tag, so modded
+     * leaves that do not extend {@link LeavesBlock} are culled too.
+     */
+    public static boolean isLeaves(BlockState state) {
+        return state.getBlock() instanceof LeavesBlock || state.is(BlockTags.LEAVES);
+    }
+
     /** Opted-out models must neither be changed nor serve as opaque leaf occluders. */
     public static boolean isCullableLeaf(BlockState state) {
         Block block = state.getBlock();
-        if (!(block instanceof LeavesBlock)) return false;
+        if (!isLeaves(state)) return false;
         Set<String> ids = settings().getExcludedLeafBlocks();
         if (ids.isEmpty()) return true;
         // Resolving a block's ID builds a string; do it once per block for each exclusion set.
@@ -102,9 +111,27 @@ public final class LeafCulling {
                                                        int leafX, int leafY, int leafZ) {
         // This optional optimization only uses work the leaf renderer already did.
         // A missing entry leaves the original face intact, rather than scanning again.
-        return sectionInterior(leafX) && sectionInterior(leafY) && sectionInterior(leafZ) &&
-                WORKER.get().knownSolidLeaf(view, leafX, leafY, leafZ) &&
-                state.isSolidRender(/*? if <1.21.2 {*//*view, pos*//*?}*/);
+        if (!sectionInterior(leafX) || !sectionInterior(leafY) || !sectionInterior(leafZ)) return false;
+        LeafOcclusionCache worker = WORKER.get();
+        if (!worker.knownSolidLeaf(view, leafX, leafY, leafZ) ||
+                !state.isSolidRender(/*? if <1.21.2 {*//*view, pos*//*?}*/)) return false;
+        // An enclosed bushy leaf keeps its transparency, so the face behind it stays visible.
+        return !isBushy(worker, view.getBlockState(worker.neighbor.set(leafX, leafY, leafZ)));
+    }
+
+    /**
+     * Whether a leaf's model has quads that are not on a block face, such as bushy leaves
+     * from resource packs or Better Foliage. Such a leaf is never drawn solid, because its
+     * overhanging quads would turn opaque. Repeated questions in one build reuse the answer.
+     */
+    static boolean isBushy(LeafOcclusionCache worker, BlockState state) {
+        if (worker.active && worker.bushyState == state) return worker.bushy;
+        boolean bushy = BushyLeaves.isBushy(state);
+        if (worker.active) {
+            worker.bushyState = state;
+            worker.bushy = bushy;
+        }
+        return bushy;
     }
 
     static boolean sectionInterior(int coordinate) {
@@ -136,23 +163,25 @@ public final class LeafCulling {
             if (otherPos == null) otherPos = worker.neighbor.set(pos).move(facing);
             if (otherState == null) otherState = view.getBlockState(otherPos);
             if (!isCullableLeaf(otherState)) return false;
-            if (build.canCullAdjacentToDistant(x, y, z, otherPos.getX(), otherPos.getY(), otherPos.getZ()))
-                return true;
             // A neighbor made opaque by the ordinary mode is safe regardless of its distance mesh.
             LeafCullingQuality quality = getQuality();
-            return quality.isSolid() && surrounded(worker, view, otherPos, quality);
+            boolean opaque = build.canCullAdjacentToDistant(x, y, z, otherPos.getX(), otherPos.getY(), otherPos.getZ()) ||
+                    quality.isSolid() && surrounded(worker, view, otherPos, quality);
+            return opaque && !isBushy(worker, otherState);
         }
         LeafCullingQuality quality = getQuality();
         if (quality == LeafCullingQuality.HOLLOW) return shouldCullSide(view, pos, facing, 2);
         if (!quality.isSolid()) return false;
         if (otherPos == null) otherPos = worker.neighbor.set(pos).move(facing);
         if (otherState == null) otherState = view.getBlockState(otherPos);
-        return isCullableLeaf(otherState) && surrounded(worker, view, otherPos, quality);
+        // A bushy neighbor stays see-through, so the face behind it must remain.
+        return isCullableLeaf(otherState) && surrounded(worker, view, otherPos, quality) &&
+                !isBushy(worker, otherState);
     }
 
     /** Whether a block is meshed in the solid layer. Repeated questions about one block reuse the answer. */
     public static boolean shouldRenderSolid(BlockGetter view, BlockPos pos, BlockState state) {
-        if (state == null || !(state.getBlock() instanceof LeavesBlock)) return false;
+        if (state == null || !isLeaves(state)) return false;
         LeafOcclusionCache worker = WORKER.get();
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         int known = worker.memoSolid(state, x, y, z);
@@ -166,6 +195,7 @@ public final class LeafCulling {
                 LeafCullingQuality quality = getQuality();
                 solid = quality.isSolid() && surrounded(worker, view, pos, quality);
             }
+            solid = solid && !isBushy(worker, state);
         }
         worker.rememberSolid(state, x, y, z, solid);
         return solid;
@@ -184,11 +214,11 @@ public final class LeafCulling {
     /** Distance-mode face decision for callers outside the mesher's combined path. */
     public static boolean shouldCullDistantSide(BlockGetter view, BlockPos pos, BlockPos otherPos, BlockState otherState) {
         if (!isCullableLeaf(otherState)) return false;
-        if (DISTANCE.canCullAdjacent(pos.getX(), pos.getY(), pos.getZ(), otherPos.getX(), otherPos.getY(), otherPos.getZ()))
-            return true;
         // A neighbor made opaque by the ordinary mode is safe regardless of its distance mesh.
         LeafCullingQuality quality = getQuality();
-        return quality.isSolid() && surroundedByLeaves(view, otherPos, quality);
+        boolean opaque = DISTANCE.canCullAdjacent(pos.getX(), pos.getY(), pos.getZ(), otherPos.getX(), otherPos.getY(), otherPos.getZ()) ||
+                quality.isSolid() && surroundedByLeaves(view, otherPos, quality);
+        return opaque && !isBushy(WORKER.get(), otherState);
     }
 
     public static boolean isFacingAir(BlockGetter view, BlockPos pos, Direction facing) {
@@ -214,7 +244,7 @@ public final class LeafCulling {
 
             dirPos.set(pos).move(dir);
             BlockState blockstate = view.getBlockState(dirPos);
-            if (blockstate.getBlock() instanceof LeavesBlock) {
+            if (isLeaves(blockstate)) {
                 if (!isCullableLeaf(blockstate)) return false;
                 continue;
             }

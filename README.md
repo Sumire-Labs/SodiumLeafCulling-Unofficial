@@ -10,9 +10,13 @@ An unofficial fork of [Sodium Leaf Culling](https://github.com/txnimc/SodiumLeaf
   - **Solid:** Renders leaves as solid when they are completely enclosed on all six sides. The best visuals, with decent performance.
   - **Solid Aggressive:** Renders leaves as solid when they are completely enclosed horizontally. Better performance than Solid, at the cost of visual quality.
 - **Distance-based culling:** Keeps the selected mode for nearby leaves and renders all distant leaves as solid.
+- **Modded leaves:** Blocks in the `minecraft:leaves` tag are culled like vanilla leaves.
+- **Bushy leaves:** Leaves whose models have quads outside the block faces, such
+  as bushy leaves from resource packs or Better Foliage, are never rendered as
+  solid, so they keep their see-through look. Their hidden faces are still culled.
 - **Integrated settings:** Open the **Leaf Culling** page in Sodium or Embeddium.
   Settings are stored separately in `config/seleafculling.json`.
-  For resource packs with bushy or custom leaf models, add affected block IDs
+  For leaf models that still render incorrectly, add affected block IDs
   to `"excluded_leaf_blocks": ["minecraft:oak_leaves", "example:custom_leaves"]`.
   Edit the file with the game closed. Excluded leaves retain normal rendering,
   including beyond the distance threshold, and do not hide neighboring faces.

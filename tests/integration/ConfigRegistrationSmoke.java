@@ -193,6 +193,8 @@ public final class ConfigRegistrationSmoke implements PreLaunchEntrypoint {
         Object center = makePos.newInstance(8, 6, 8);
         Object exposed = Proxy.newProxyInstance(LOADER, new Class<?>[]{getter}, (p, m, a) -> air);
         int count = 0, culled = 0;
+        check((boolean) callStatic(culling, "isLeaves", leaf), "vanilla leaves are leaves");
+        check(!(boolean) callStatic(culling, "isLeaves", log), "logs are not leaves");
         callStatic(culling, "beginOcclusionBuild");
         try {
             check(!(boolean) callStatic(culling, "shouldCullAdjacentBlockFace", view, center, log, 9, 6, 8),
