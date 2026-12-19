@@ -137,7 +137,7 @@ jobs:
           else
             release_flags=(
               --verify-tag
-              --title "Sodium/Embeddium LeafCulling $MOD_VERSION"
+              --title "$MOD_VERSION"
             )
 
             awk -v version="$MOD_VERSION" '
