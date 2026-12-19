@@ -99,8 +99,8 @@ jobs:
           set -euo pipefail
           mapfile -t jars < <(find release-assets -maxdepth 1 -type f -name '*.jar' -print | sort)
 
-          if (( ${#jars[@]} != 67 )); then
-            printf 'Expected 67 runtime JARs, found %d:\n%s\n' "${#jars[@]}" "${jars[*]}" >&2
+          if (( ${#jars[@]} != 71 )); then
+            printf 'Expected 71 runtime JARs, found %d:\n%s\n' "${#jars[@]}" "${jars[*]}" >&2
             exit 1
           fi
 

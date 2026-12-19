@@ -60,11 +60,17 @@ To make SodiumLeafCulling available on a wider range of Minecraft versions and m
 | 1.21.1–1.21.8 | Yes | — | Yes |
 | 1.21.9 | Yes | — | — |
 | 1.21.10–1.21.11 | Yes | — | Yes |
-| 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | Yes | — | Yes |
+| 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | Yes | — | Yes |
 | 26.2-rc-1, 26.2-rc-2, 26.3-rc-1, 26.3-rc-2 | Yes | — | — |
 
 On Minecraft 1.21.1 with NeoForge, the same LeafCulling JAR supports either
 Sodium or Embeddium. Install only one renderer.
+
+The original [Sodium Leaf Culling](https://modrinth.com/mod/sodiumleafculling)
+still supports Minecraft 1.20.1, 1.21.1, 26.1.2, 26.4 and 26.4.1. Builds of
+this fork for those versions are attached to
+[GitHub Releases](https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/releases)
+only, not uploaded to Modrinth or CurseForge.
 
 ## Credits
 

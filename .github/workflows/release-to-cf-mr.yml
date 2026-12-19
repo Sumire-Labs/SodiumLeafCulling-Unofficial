@@ -93,6 +93,7 @@ jobs:
     outputs:
       artifact_name: ${{ steps.metadata.outputs.artifact_name }}
       matrix: ${{ steps.metadata.outputs.matrix }}
+      publish_count: ${{ steps.metadata.outputs.publish_count }}
       version: ${{ steps.metadata.outputs.version }}
       version_type: ${{ steps.metadata.outputs.version_type }}
       modrinth_id: ${{ steps.metadata.outputs.modrinth_id }}
@@ -157,10 +158,49 @@ jobs:
           fi
 
           mapfile -t jars < <(find publish -maxdepth 1 -type f -name '*.jar' -print | sort)
-          if (( ${#jars[@]} != 67 )); then
-            printf 'Expected 67 runtime JARs, found %d:\n%s\n' "${#jars[@]}" "${jars[*]}" >&2
+          if (( ${#jars[@]} != 71 )); then
+            printf 'Expected 71 runtime JARs, found %d:\n%s\n' "${#jars[@]}" "${jars[*]}" >&2
             exit 1
           fi
+
+          # Targets marked `publish.github_only = true` stay on the GitHub
+          # Release. A version table yields "<minecraft>", a loader table
+          # yields "<minecraft>|<loader>".
+          github_only_file="$RUNNER_TEMP/github-only-targets.txt"
+          awk '
+            /^\[/ {
+              header = $0
+              sub(/[[:space:]]*(#.*)?$/, "", header)
+              scope = ""
+              if (header ~ /^\["[^"]+"\]$/) {
+                scope = substr(header, 3, length(header) - 4)
+              } else if (header ~ /^\[[A-Za-z_]+\."[^"]+"\]$/) {
+                dot = index(header, ".")
+                scope = substr(header, dot + 2, length(header) - dot - 3) "|" substr(header, 2, dot - 2)
+              }
+              next
+            }
+            /^publish\.github_only[[:space:]]*=/ {
+              value = $0
+              sub(/^[^=]*=[[:space:]]*/, "", value)
+              sub(/[[:space:]]*(#.*)?$/, "", value)
+              if (scope == "") {
+                print "publish.github_only must be set in a Minecraft version or loader table (line " NR ")." > "/dev/stderr"
+                exit 1
+              }
+              if (value == "true") {
+                print scope
+              } else if (value != "false") {
+                print "publish.github_only must be true or false (line " NR "): " value > "/dev/stderr"
+                exit 1
+              }
+            }
+          ' stonecutter.properties.toml > "$github_only_file"
+          declare -A github_only=()
+          declare -A github_only_used=()
+          while IFS= read -r scope; do
+            [[ -n "$scope" ]] && github_only[$scope]=1
+          done < "$github_only_file"
 
           if find publish -maxdepth 1 -type f \
               \( -name '*-sources.jar' -o -name '*-dev.jar' -o -name '*-plain.jar' -o -name '*-javadoc.jar' \) \
@@ -242,6 +282,10 @@ jobs:
             '26.2-neoforge'
             '26.3-fabric'
             '26.3-neoforge'
+            '26.4-fabric'
+            '26.4-neoforge'
+            '26.4.1-fabric'
+            '26.4.1-neoforge'
             '26.2-rc-1-fabric'
             '26.2-rc-2-fabric'
             '26.3-rc-1-fabric'
@@ -299,6 +343,14 @@ jobs:
               publish_version="${version}+mc${minecraft}-${loader}"
             fi
 
+            target_github_only=false
+            for scope in "$minecraft" "$minecraft|$loader"; do
+              if [[ -n "${github_only[$scope]:-}" ]]; then
+                target_github_only=true
+                github_only_used[$scope]=1
+              fi
+            done
+
             jq -cn \
               --arg file "publish/$name" \
               --arg target "$target" \
@@ -307,7 +359,8 @@ jobs:
               --arg loader_label "$loader_label" \
               --arg java "$java_version" \
               --arg publish_version "$publish_version" \
-              '{file: $file, target: $target, minecraft: $minecraft, loader: $loader, loader_label: $loader_label, java: $java, publish_version: $publish_version}' \
+              --argjson github_only "$target_github_only" \
+              '{file: $file, target: $target, minecraft: $minecraft, loader: $loader, loader_label: $loader_label, java: $java, publish_version: $publish_version, github_only: $github_only}' \
               >> "$matrix_jsonl"
           done
 
@@ -318,11 +371,20 @@ jobs:
             fi
           done
 
+          # A mistyped GitHub-only entry would silently publish that target.
+          for scope in "${!github_only[@]}"; do
+            if [[ -z "${github_only_used[$scope]:-}" ]]; then
+              echo "publish.github_only matches no release target: $scope" >&2
+              exit 1
+            fi
+          done
+
           full_matrix="$(jq -sc '{include: .}' "$matrix_jsonl")"
-          if [[ "$(jq '.include | length' <<< "$full_matrix")" -ne 67 ]]; then
-            echo 'Publishing matrix did not contain exactly 67 unique targets.' >&2
+          if [[ "$(jq '.include | length' <<< "$full_matrix")" -ne 71 ]]; then
+            echo 'Release matrix did not contain exactly 71 unique targets.' >&2
             exit 1
           fi
+          mapfile -t github_only_targets < <(jq -r '.include[] | select(.github_only) | .target' <<< "$full_matrix" | sort -V)
 
           target_filter="${TARGET_FILTER//[[:space:]]/}"
           if [[ -n "$target_filter" ]]; then
@@ -330,10 +392,15 @@ jobs:
               echo "Requested target is not present in the release: $target_filter" >&2
               exit 1
             fi
+            if [[ "$(jq -r --arg target "$target_filter" '.include[] | select(.target == $target) | .github_only' <<< "$full_matrix")" == true ]]; then
+              echo "Requested target is GitHub-only and is never published to CurseForge or Modrinth: $target_filter" >&2
+              exit 1
+            fi
             matrix="$(jq -c --arg target "$target_filter" '{include: [.include[] | select(.target == $target)]}' <<< "$full_matrix")"
           else
-            matrix="$full_matrix"
+            matrix="$(jq -c '{include: [.include[] | select(.github_only | not)]}' <<< "$full_matrix")"
           fi
+          publish_count="$(jq '.include | length' <<< "$matrix")"
 
           version_without_metadata="${version%%+*}"
           prerelease=''
@@ -367,6 +434,7 @@ jobs:
           {
             echo "artifact_name=$artifact_name"
             echo "matrix=$matrix"
+            echo "publish_count=$publish_count"
             echo "version=$version"
             echo "version_type=$version_type"
             echo "modrinth_id=$modrinth_id"
@@ -379,7 +447,10 @@ jobs:
             echo
             echo "Validated ${#jars[@]} runtime JARs."
             echo
-            [[ -n "$target_filter" ]] && echo "- Target: $target_filter" || echo '- Targets: all 67'
+            [[ -n "$target_filter" ]] && echo "- Target: $target_filter" || echo "- Targets: $publish_count of ${#jars[@]}"
+            if (( ${#github_only_targets[@]} )); then
+              echo "- GitHub Release only: ${github_only_targets[*]}"
+            fi
             [[ -n "$modrinth_id" ]] && echo '- Modrinth: configured' || echo '- Modrinth: skipped (project ID is empty)'
             [[ -n "$curseforge_id" ]] && echo '- CurseForge: configured' || echo '- CurseForge: skipped (project ID is empty)'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -398,7 +469,7 @@ jobs:
   modrinth:
     name: Modrinth / ${{ matrix.target }}
     needs: prepare
-    if: ${{ inputs.publish_modrinth && needs.prepare.outputs.modrinth_id != '' }}
+    if: ${{ inputs.publish_modrinth && needs.prepare.outputs.modrinth_id != '' && needs.prepare.outputs.publish_count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -459,7 +530,7 @@ jobs:
   curseforge:
     name: CurseForge / ${{ matrix.target }}
     needs: prepare
-    if: ${{ inputs.publish_curseforge && needs.prepare.outputs.curseforge_id != '' }}
+    if: ${{ inputs.publish_curseforge && needs.prepare.outputs.curseforge_id != '' && needs.prepare.outputs.publish_count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

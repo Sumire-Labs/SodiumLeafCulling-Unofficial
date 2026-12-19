@@ -6,8 +6,16 @@ Dates use UTC.
 
 ## [Unreleased]
 
+### Added
+
+- Support Minecraft 26.4 and 26.4.1 on Fabric and NeoForge with Sodium 0.9.4.
+
 ### Changed
 
+- Attach builds for Minecraft 1.20.1, 1.21.1, 26.1.2, 26.4 and 26.4.1 to
+  GitHub Releases only. These are the versions the original Sodium Leaf
+  Culling still supports, so they are no longer uploaded to Modrinth or
+  CurseForge.
 - Update the build to Gradle 9.9.4, Stonecutter 0.10.1, Fabric Loom 1.20.2,
   Fabric Loader 0.20.1 and MixinSquared 0.3.9.
 - Log a warning when `cancel_moreculling_leaves` cannot be read from
