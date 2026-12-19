@@ -6,39 +6,40 @@ Dates use UTC.
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-19
+
 ### Added
 
 - Support Minecraft 26.4 and 26.4.1 on Fabric and NeoForge with Sodium 0.9.4.
 - Cull modded leaves in the `minecraft:leaves` tag, not only blocks that extend
-  Minecraft's leaf block class.
-- Keep bushy leaves see-through. Leaves whose models have quads outside the
-  block faces, such as bushy leaves from resource packs or Better Foliage, are
-  no longer rendered as solid, and faces behind them are no longer hidden.
-  Both changes follow the original Sodium Leaf Culling 2.0.1.
+  Minecraft's leaf block class, as the original Sodium Leaf Culling 2.0.1 does.
 
 ### Changed
 
-- Attach builds for Minecraft 1.20.1, 1.21.1, 26.1.2, 26.4 and 26.4.1 to
-  GitHub Releases only. These are the versions the original Sodium Leaf
-  Culling still supports, so they are no longer uploaded to Modrinth or
+- Publish builds for Minecraft 1.20.1, 1.21.1, 26.1.2, 26.4 and 26.4.1 on
+  GitHub Releases only. The original Sodium Leaf Culling supports these
+  versions again, so this fork no longer uploads them to Modrinth or
   CurseForge.
+- Cut leaf culling time during chunk meshing by roughly 60% in profiling.
+  The excluded-leaf check is cached per block, the Solid-mode result is reused
+  for every quad of the same block, and the distance culling scan is skipped
+  when nothing has changed since the last frame.
 - Register the Leaf Culling settings page through Sodium's public config API
   on Minecraft 1.21.1, 1.21.11 and 26.x, instead of a Mixin into Sodium's
   settings code. Older Sodium releases and Embeddium keep the Mixin.
-- Update the build to Gradle 9.9.4, Stonecutter 0.10.1, Fabric Loom 1.20.2,
-  Fabric Loader 0.20.1 and MixinSquared 0.3.9.
 - Log a warning when `cancel_moreculling_leaves` cannot be read from
   `config/seleafculling.json`, instead of ignoring the setting silently.
 - Stop writing `cancel_moreculling_leaves` to the config file on Forge and
   NeoForge, where it has no effect.
-- Document how Leaf Culling and MoreCulling interact in the README.
+- Update the build to Gradle 9.9.4, Stonecutter 0.10.1, Fabric Loom 1.20.2,
+  Fabric Loader 0.20.1 and MixinSquared 0.3.9.
 
-### Performance
+### Fixed
 
-- Cache the excluded-leaf check per block and reuse the Solid-mode result for
-  every quad of the same block, cutting leaf culling time during chunk meshing
-  by roughly 60% in profiling.
-- Skip the distance culling scan when nothing has changed since the last frame.
+- Keep bushy leaves see-through, as the original Sodium Leaf Culling 2.0.1
+  does. Leaves whose models have quads outside the block faces, such as bushy
+  leaves from resource packs or Better Foliage, are no longer rendered as
+  solid, and faces behind them are no longer hidden.
 
 ## [4.3.1] - 2026-11-21
 
@@ -273,7 +274,8 @@ Dates use UTC.
 - Optimize the Embeddium rendering path for a small performance improvement.
 - Mark Xenon as incompatible.
 
-[Unreleased]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.3.1...stonecutter
+[Unreleased]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.4.0...stonecutter
+[4.4.0]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.3.1...4.4.0
 [4.3.1]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.3.0...4.3.1
 [4.3.0]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.2.0...4.3.0
 [4.2.0]: https://github.com/Sumire-Labs/SodiumLeafCulling-Unofficial/compare/4.1.0...4.2.0
